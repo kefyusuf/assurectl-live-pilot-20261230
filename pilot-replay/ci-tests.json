@@ -1,0 +1,32 @@
+{
+  "schema_version": "assurectl/evidence-envelope/v0",
+  "id": "ev-ci-tests",
+  "type": "test-result",
+  "subject": {
+    "repository_uri": "github.com/kefyusuf/assurectl-live-pilot-20261230",
+    "revision": "e94f301f0cae5eafca5eacc9f1105316af3c6f6a"
+  },
+  "producer": {
+    "type": "github-actions",
+    "identity": "repo:kefyusuf/assurectl-live-pilot-20261230:ref:refs/pull/1/merge",
+    "workflow": ".github/workflows/ci.yml",
+    "workflow_revision": "a6ba1a20124c1b53ff0f626333099da309284fa7"
+  },
+  "invocation": {
+    "command_id": "go.test.ci",
+    "started_at": "2026-12-30T11:21:39Z",
+    "finished_at": "2026-12-30T11:21:49Z"
+  },
+  "outcome": {
+    "status": "PASSED",
+    "exit_code": 0
+  },
+  "artifact": {
+    "uri": "artifacts/test-output.txt",
+    "digest": {
+      "algorithm": "sha256",
+      "value": "5d7453a3c180bcdf6eb75be90bc149c37ce57fdbff16b8f8f810af1c90906325"
+    },
+    "media_type": "text/plain"
+  }
+}

@@ -1,0 +1,121 @@
+# Minimal producer workflow for the AssureCTL App evidence contract.
+#
+# Copy this file to .github/workflows/ci.yml in the repository the App
+# will gate. This sample is intentionally ADVISORY (ADR-0011);
+# it does not request or upload a bearer token.
+# See README.md in this directory for the artifact shape and timing.
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Run tests and capture output
+        id: test
+        shell: bash
+        run: |
+          set +e
+          mkdir -p .assurectl/evidence/artifacts
+          started=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          go test -count=1 ./... > .assurectl/evidence/artifacts/test-output.txt 2>&1
+          code=$?
+          finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          echo "started=$started" >> "$GITHUB_OUTPUT"
+          echo "finished=$finished" >> "$GITHUB_OUTPUT"
+          set -e
+
+      - name: Emit head-bound evidence envelope
+        shell: bash
+        env:
+          # GITHUB_SHA is the ephemeral merge commit for pull_request
+          # runs; the App binds evidence to the PR head SHA, so the
+          # envelope subject must use the event's head SHA (found by
+          # the #38 adoption pilot: GITHUB_SHA produced STALE evidence).
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TEST_EXIT: ${{ steps.test.outputs.exit }}
+          TEST_STARTED: ${{ steps.test.outputs.started }}
+          TEST_FINISHED: ${{ steps.test.outputs.finished }}
+        run: |
+          set -e
+          log=".assurectl/evidence/artifacts/test-output.txt"
+          digest=$(sha256sum "$log" | cut -d' ' -f1)
+          test_exit="$TEST_EXIT"
+          status=PASSED
+          if [ "$test_exit" -ne 0 ]; then status=FAILED; fi
+          started="$TEST_STARTED"
+          finished="$TEST_FINISHED"
+          cat > .assurectl/evidence/ci-tests.json <<EOF
+          {
+            "schema_version": "assurectl/evidence-envelope/v0",
+            "id": "ev-ci-tests",
+            "type": "test-result",
+            "subject": {
+              "repository_uri": "github.com/${GITHUB_REPOSITORY}",
+              "revision": "${HEAD_SHA}"
+            },
+            "producer": {
+              "type": "github-actions",
+              "identity": "repo:${GITHUB_REPOSITORY}:ref:${GITHUB_REF}",
+              "workflow": ".github/workflows/ci.yml",
+              "workflow_revision": "${GITHUB_WORKFLOW_SHA}"
+            },
+            "invocation": {
+              "command_id": "go.test.ci",
+              "started_at": "$started",
+              "finished_at": "$finished"
+            },
+            "outcome": {
+              "status": "$status",
+              "exit_code": $test_exit
+            },
+            "artifact": {
+              "uri": "artifacts/test-output.txt",
+              "digest": {
+                "algorithm": "sha256",
+                "value": "$digest"
+              },
+              "media_type": "text/plain"
+            }
+          }
+          EOF
+      # The artifact name and layout are the App contract: exactly
+      # "assurectl-evidence", containing the .assurectl/evidence/
+      # contents at the zip root. if: always() so evidence exists even
+      # when tests fail (a FAILED outcome is evidence, not absence).
+      - name: Upload evidence for the AssureCTL App
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assurectl-evidence
+          path: .assurectl/evidence/
+          if-no-files-found: error
+
+      - name: Report test outcome to producer CI
+        if: always()
+        shell: bash
+        env:
+          TEST_EXIT: ${{ steps.test.outputs.exit }}
+        run: |
+          test -n "$TEST_EXIT"
+          exit "$TEST_EXIT"

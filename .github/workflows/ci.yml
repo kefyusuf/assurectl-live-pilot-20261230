@@ -103,6 +103,9 @@ jobs:
       # "assurectl-evidence", containing the .assurectl/evidence/
       # contents at the zip root. if: always() so evidence exists even
       # when tests fail (a FAILED outcome is evidence, not absence).
+      - name: Controlled delay before evidence upload
+        run: sleep 90
+
       - name: Upload evidence for the AssureCTL App
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
